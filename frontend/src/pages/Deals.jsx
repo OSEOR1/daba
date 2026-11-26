@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, ChevronLeft, ChevronRight, Construction, CreditCard, Gift, Lightbulb, Phone, X, ZoomIn } from 'lucide-react'
 import { Reveal } from '../components/ui'
 import { api, assetUrl } from '../lib/api'
+import { DEFAULT_PAGE, fetchBonPlan } from '../lib/bonplan'
 
 const EASE = [0.22, 1, 0.36, 1]
 const fadeUp = (delay) => ({ initial: { opacity: 0, y: 24 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.6, delay, ease: EASE } })
@@ -149,14 +150,32 @@ function TextCard({ deal }) {
 }
 
 export default function Deals() {
-  const [deals, setDeals] = useState(null)
+  const [all, setAll] = useState(null)
+  const [page, setPage] = useState(DEFAULT_PAGE)
   const [recharge, setRecharge] = useState(false)
   const [lightbox, setLightbox] = useState(null)
 
+  // Bon Plan API d'abord (contenu et mise en page du groupe), sinon les bons plans du backend DABA.
   useEffect(() => {
-    api.get('/public/deals').then((r) => setDeals(r.data.map(withImage))).catch(() => setDeals([]))
+    const ctrl = new AbortController()
+    fetchBonPlan('fr', ctrl.signal).then((central) => {
+      if (ctrl.signal.aborted) return
+      if (central) {
+        setPage(central.page)
+        setAll(central.deals)
+        return
+      }
+      api
+        .get('/public/deals', { signal: ctrl.signal })
+        .then((r) => setAll(r.data.map(withImage)))
+        .catch(() => !ctrl.signal.aborted && setAll([]))
+    })
+    return () => ctrl.abort()
   }, [])
 
+  const t = page.texts
+  const deals = all && (page.showCards ? all : all.filter((d) => d.imageUrl))
+  const grid = page.columns === 3 ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-4'
   const posters = (deals || []).filter((d) => d.imageUrl)
   const move = useCallback((step) => setLightbox((i) => (i + step + posters.length) % posters.length), [posters.length])
   const closeRecharge = useCallback(() => setRecharge(false), [])
@@ -171,21 +190,28 @@ export default function Deals() {
         <span className="pointer-events-none absolute -top-20 right-[5%] h-[400px] w-[400px] rounded-full bg-[radial-gradient(circle,rgba(212,169,74,0.18),transparent_65%)]" />
         <span className="pointer-events-none absolute -bottom-16 left-[3%] h-[300px] w-[300px] rounded-full bg-[radial-gradient(circle,rgba(66,182,73,0.2),transparent_65%)]" />
         <div className="container-x relative z-[2]">
-          <motion.div className="mb-4 text-[11.5px] font-bold tracking-[0.18em] text-[#d4a94a] uppercase" {...fadeUp(0)}>DABA Togo</motion.div>
+          <motion.div className="mb-4 text-[11.5px] font-bold tracking-[0.18em] text-[#d4a94a] uppercase" {...fadeUp(0)}>{t.heroEyebrow || 'DABA Togo'}</motion.div>
           <motion.h1 className="mb-3.5 font-display text-[32px] font-bold md:text-[52px]" {...fadeUp(0.1)}>
-            Bons Plans <span className="bg-gradient-to-r from-[#f5d78e] to-[#d4a94a] bg-clip-text text-transparent">&amp;</span> ZenCard
+            {t.heroTitle || (
+              <>
+                Bons Plans <span className="bg-gradient-to-r from-[#f5d78e] to-[#d4a94a] bg-clip-text text-transparent">&amp;</span> ZenCard
+              </>
+            )}
           </motion.h1>
           <motion.p className="mx-auto mb-10 max-w-[480px] text-[16.5px] leading-relaxed text-white/70" {...fadeUp(0.2)}>
-            Offres spéciales, promotions et avantages exclusifs sélectionnés pour vous.
+            {t.heroText || 'Offres spéciales, promotions et avantages exclusifs sélectionnés pour vous.'}
           </motion.p>
+          {page.showZencardButton && (
           <motion.div {...fadeUp(0.35)}>
             <button
               onClick={() => setRecharge(true)}
               className="inline-flex items-center gap-3 rounded-full bg-gradient-to-br from-[#d4a94a] to-[#b8892a] px-9 py-4 font-bold text-white shadow-[0_10px_30px_rgba(184,137,42,0.45)] transition hover:-translate-y-[3px] hover:scale-[1.04]"
             >
-              <CreditCard size={20} /> Recharger ma ZenCard
+              <CreditCard size={20} /> {t.buttonLabel || 'Recharger ma ZenCard'}
             </button>
           </motion.div>
+          )}
+          {page.showCounter && (
           <motion.div className="mt-11 flex flex-wrap justify-center gap-8" {...fadeUp(0.5)}>
             <div>
               <b className="block font-display text-[28px] leading-tight font-bold">{deals ? deals.length : '–'}</b>
@@ -197,18 +223,19 @@ export default function Deals() {
               <span className="mt-1 block text-[11px] tracking-[0.08em] text-white/50 uppercase">Votre carte avantages</span>
             </div>
           </motion.div>
+          )}
         </div>
       </section>
 
       <section className="bg-[#f7f6f1] py-[72px]">
         <div className="container-x">
           <Reveal className="mb-11 text-center">
-            <span className="mb-2.5 inline-block text-xs font-bold tracking-[0.14em] text-[#b8892a] uppercase">Offres &amp; Promotions</span>
-            <h2 className="font-display text-[28px] font-bold md:text-[40px]">Nos bons plans du moment</h2>
+            <span className="mb-2.5 inline-block text-xs font-bold tracking-[0.14em] text-[#b8892a] uppercase">{t.sectionEyebrow || 'Offres & Promotions'}</span>
+            <h2 className="font-display text-[28px] font-bold md:text-[40px]">{t.sectionTitle || 'Nos bons plans du moment'}</h2>
           </Reveal>
 
           {deals === null && (
-            <div className="grid gap-6 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">
+            <div className={`grid gap-6 ${grid}`}>
               {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-[440px] animate-pulse rounded-[18px] bg-white" />)}
             </div>
           )}
@@ -221,7 +248,7 @@ export default function Deals() {
           )}
 
           {deals?.length > 0 && (
-            <div className="grid gap-6 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">
+            <div className={`grid gap-6 ${grid}`}>
               {deals.map((d, i) => (
                 <motion.div key={d.id} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.5, delay: (i % 4) * 0.05, ease: EASE }}>
                   {d.imageUrl ? <PosterCard deal={d} onOpen={() => setLightbox(posters.indexOf(d))} /> : <TextCard deal={d} />}

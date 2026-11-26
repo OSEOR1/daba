@@ -7,6 +7,9 @@ COPY . .
 # Laisser vide si le backend est derrière le même domaine (proxy Nginx de ce conteneur)
 ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
+# Lien de connexion de l'admin Bon Plan (vide = la page Bons plans garde les bons plans du backend)
+ARG VITE_BONPLAN_URL=
+ENV VITE_BONPLAN_URL=$VITE_BONPLAN_URL
 RUN npm run build
 
 # --- Serve ---
